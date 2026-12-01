@@ -1,6 +1,6 @@
 # 虎霸棒球數據網站
 
-公開呈現虎霸的球隊戰績、逐場攻守成績、選手個人頁、排行榜與 2–4 人選手比較。第 2.2 版新增進階打擊／投球數據，並在資料更新頁顯示最近更新日期。介面規格見 [UI_UX_V2_2.md](UI_UX_V2_2.md)；第 2.1 版與第 2 版規格分別保留在 [UI_UX_V2_1.md](UI_UX_V2_1.md) 與 [UI_UX_V2.md](UI_UX_V2.md)。
+公開呈現虎霸的球隊戰績、逐場攻守成績、選手個人頁、排行榜與 2–4 人選手比較。第 2.3 版依球隊總覽、個人分析、排行榜與選手比較規劃，新增賽事篩選、各榜 G 場次、投球／守備比較視覺，並合併資料更新與指標說明。介面規格見 [UI_UX_V2_3.md](UI_UX_V2_3.md)；第 2.2、2.1 與第 2 版規格分別保留在 [UI_UX_V2_2.md](UI_UX_V2_2.md)、[UI_UX_V2_1.md](UI_UX_V2_1.md) 與 [UI_UX_V2.md](UI_UX_V2.md)。
 
 網站：[https://hsusir.github.io/tigerOBA-baseball-stats/](https://hsusir.github.io/tigerOBA-baseball-stats/)
 

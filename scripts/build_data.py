@@ -8,7 +8,7 @@ Example: python scripts/build_data.py
 import json
 import sys
 from collections import Counter
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -33,6 +33,12 @@ def number(value, label):
     if value < 0 or int(value) != value:
         fail(f"{label}: expected a nonnegative integer, got {value!r}")
     return int(value)
+
+
+def optional_number(value, label):
+    if value is None or value == "":
+        return None
+    return number(value, label)
 
 
 def iso_date(value, label):
@@ -191,12 +197,15 @@ def build():
                     fail(f"{sheet_name}!{row}: batting totals exceed their denominator")
             if kind == "pitching":
                 record["outs"] = innings_to_outs(ws.cell(row, 10).value, f"{sheet_name}!J{row}")
+                record["hr"] = optional_number(ws.cell(row, 34).value, f"{sheet_name}!AH{row}")
             if kind == "fielding":
                 record["errors"] = record["throw_errors"] + record["fly_errors"]
                 record["chances"] = record["po"] + record["assists"] + record["errors"]
             collections[kind].append(record)
 
-    result = {"team": "虎霸", "source": SOURCE.name, "players": list(roster.values()),
+    result = {"team": "虎霸", "source": SOURCE.name,
+              "last_updated": datetime.now(timezone(timedelta(hours=8))).date().isoformat(),
+              "players": list(roster.values()),
               "games": list(games.values()), **collections}
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

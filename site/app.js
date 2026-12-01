@@ -40,7 +40,10 @@ function pitching(rows) {
   const keys = ["games", "wins", "losses", "saves", "outs", "batters_faced", "pitches", "runs", "earned_runs", "so", "hits", "bb", "hbp"];
   const s = Object.fromEntries(keys.map((key) => [key, sum(rows, key)]));
   s.era6 = rate(s.earned_runs * 18, s.outs); s.whip = rate((s.hits + s.bb) * 3, s.outs);
-  s.kbb = rate(s.so, s.bb); s.kPer6 = rate(s.so * 18, s.outs);
+  s.kbb = rate(s.so, s.bb); s.kPer6 = rate(s.so * 18, s.outs); s.bbPer6 = rate(s.bb * 18, s.outs);
+  s.hrComplete = rows.length > 0 && rows.every((row) => Number.isFinite(row.hr));
+  const rawFip6 = rate((13 * sum(rows, "hr") + 3 * (s.bb + s.hbp) - 2 * s.so) * 2, s.outs);
+  s.fip6 = s.hrComplete && rawFip6 != null ? rawFip6 + 2.07 : null;
   return s;
 }
 function fielding(rows) {
@@ -188,8 +191,8 @@ function renderCompare() {
 }
 
 const leaderColumns = {
-  batting: [["PA", "pa", 0], ["AB", "ab", 0], ["H", "hits", 0], ["BB", "bb", 0], ["SB", "sb", 0], ["RBI", "rbi", 0], ["AVG", "avg", 3], ["OBP", "obp", 3], ["SLG", "slg", 3], ["OPS", "ops", 3]],
-  pitching: [["勝", "wins", 0], ["敗", "losses", 0], ["IP", "ip", 0], ["投球出局數", "outs", 0], ["三振", "so", 0], ["保送", "bb", 0], ["防禦率 ERA₆", "era6", 2]],
+  batting: [["PA", "pa", 0], ["AB", "ab", 0], ["H", "hits", 0], ["BB", "bb", 0], ["SB", "sb", 0], ["RBI", "rbi", 0], ["AVG", "avg", 3], ["OBP", "obp", 3], ["SLG", "slg", 3], ["OPS", "ops", 3], ["ISO", "iso", 3], ["BB%", "bbPct", 3], ["K%", "kPct", 3]],
+  pitching: [["勝", "wins", 0], ["敗", "losses", 0], ["IP", "ip", 0], ["投球出局數", "outs", 0], ["三振", "so", 0], ["保送", "bb", 0], ["K/6", "kPer6", 2], ["BB/6", "bbPer6", 2], ["K/BB", "kbb", 2], ["WHIP", "whip", 2], ["ERA₆", "era6", 2], ["FIP₆*", "fip6", 2]],
   fielding: [["出賽", "games", 0], ["守備機會", "chances", 0], ["刺殺", "po", 0], ["助殺", "assists", 0], ["失誤", "errors", 0], ["守備率", "fp", 3]],
 };
 const leaderValue = (stats, field) => field === "ip" ? stats.outs : stats[field];
@@ -213,24 +216,20 @@ function renderLeaders() {
     `<div class="toolbar"><span class="muted">點選欄名即可排序；再點一次可切換升冪／降冪。</span>${tab === "batting" ? `<label>最低打席 <select id="min-pa" class="control">${[0, 5, 10, 20].map((n) => `<option value="${n}" ${n === state.minPa ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}</div>` +
     (tab === "fielding" ? `<div class="notice">目前範圍的守備資料涵蓋 ${new Set(fRows().map((row) => row.game_id)).size} 場；排名僅呈現現有登錄結果。</div>` : "") +
     section(`${tab === "batting" ? "打擊" : tab === "pitching" ? "投球" : "守備"}成績`, `${people.length} 位符合目前範圍`, leaderTable) +
-    (tab === "pitching" ? '<p class="micro-note">IP 的小數位代表出局數：.1 是 1 個出局數、.2 是 2 個出局數；ERA₆ 以 6 局計算。</p>' : "");
+    (tab === "pitching" ? '<p class="micro-note">IP 的小數位代表出局數：.1 是 1 局加 1 個出局數、.2 是 1 局加 2 個出局數。被全壘打欄未填時，FIP₆* 顯示「—」。</p>' : "");
 }
 function renderData() {
-  const battingGames = new Set(db.batting.map((row) => row.game_id)).size;
-  const pitchingGames = new Set(db.pitching.map((row) => row.game_id)).size;
-  const fieldingGames = new Set(db.fielding.map((row) => row.game_id)).size;
-  return pageHead("DATA MANAGEMENT", "資料來源與更新", "目前採用 GitHub 上的完整 Excel 作為公開資料來源；每次推送後自動檢查並發布。") +
-    cards([["選手", db.players.length, "名單"], ["比賽", db.games.length, "已登錄"], ["打擊紀錄", db.batting.length, `${battingGames} 場`], ["守備紀錄", db.fielding.length, `${fieldingGames} 場`]]) +
-    `<div class="data-flow"><div><span>01</span><strong>更新 Excel</strong><p>在 GitHub 儲存庫更新完整的攻守紀錄表。</p></div><div><span>02</span><strong>自動驗證</strong><p>檢查工作表、欄位、重複紀錄與比分勝敗。</p></div><div><span>03</span><strong>公開發布</strong><p>通過檢查後重新計算指標並更新網站。</p></div></div>` +
-    `<div class="panel data-actions"><div><h2>目前公開來源</h2><p><strong>${esc(db.source)}</strong></p><p class="muted">打擊涵蓋 ${battingGames} 場、投球 ${pitchingGames} 場、守備 ${fieldingGames} 場。來源與歷史版本都可在 GitHub 查看。</p></div><div class="action-links"><a class="primary-link" href="https://github.com/Hsusir/tigerOBA-baseball-stats/tree/main/data" target="_blank" rel="noopener noreferrer">查看 Excel 來源 ↗</a><a class="secondary-link" href="https://github.com/Hsusir/tigerOBA-baseball-stats/actions" target="_blank" rel="noopener noreferrer">查看更新紀錄 ↗</a></div></div>` +
-    `<div class="notice season-note">公開網站不提供直接上傳或管理員登入。資料更新以 GitHub 儲存庫為準；驗證失敗時網站保留上一次成功發布的資料。</div>`;
+  return pageHead("DATA MANAGEMENT", "資料更新", "資料更新後會自動檢查並發布網站。") +
+    `<div class="panel update-date"><span class="kicker">LAST UPDATED</span><strong>${esc(db.last_updated || "—")}</strong><small>網站與數據最近一次成功更新</small></div>` +
+    `<div class="data-flow"><div><span>01</span><strong>更新資料</strong><p>更新完整的攻守紀錄表。</p></div><div><span>02</span><strong>自動驗證</strong><p>檢查工作表、欄位、重複紀錄與比分勝敗。</p></div><div><span>03</span><strong>公開發布</strong><p>通過檢查後重新計算指標並更新網站。</p></div></div>` +
+    `<div class="notice season-note">資料更新完成後，網站會自動顯示新的更新日期。</div>`;
 }
 
 function renderMethods() {
-  const items = [["AVG · 打擊率", "安打 ÷ 打數"], ["OBP · 上壘率", "（安打＋四壞＋觸身球）÷（打數＋四壞＋觸身球＋高飛犧牲打）"], ["SLG · 長打率", "壘打數 ÷ 打數；壘打數＝一安＋2×二安＋3×三安＋4×全壘打"], ["OPS / ISO", "OPS＝OBP＋SLG；ISO＝SLG－AVG"], ["BB% / K%", "四壞或三振 ÷ 打席"], ["ERA₆ · 防禦率", "自責分 × 18 ÷ 投球出局數（6 局制）"], ["WHIP", "（被安打＋保送）×3 ÷ 投球出局數"], ["FP · 守備率", "（刺殺＋助殺）÷（刺殺＋助殺＋失誤）"]];
+  const items = [["AVG · 打擊率", "安打 ÷ 打數"], ["OBP · 上壘率", "（安打＋四壞＋觸身球）÷（打數＋四壞＋觸身球＋高飛犧牲打）"], ["SLG · 長打率", "壘打數 ÷ 打數；壘打數＝一安＋2×二安＋3×三安＋4×全壘打"], ["OPS", "上壘率＋長打率"], ["ISO · 純長打率", "長打率－打擊率"], ["BB% · 保送率", "四壞 ÷ 打席"], ["K% · 三振率", "三振 ÷ 打席"], ["ERA₆ · 六局制防禦率", "自責分 × 18 ÷ 投球出局數"], ["K/6", "三振 × 18 ÷ 投球出局數"], ["BB/6", "保送 × 18 ÷ 投球出局數"], ["K/BB", "三振 ÷ 保送"], ["WHIP", "（被安打＋保送）× 3 ÷ 投球出局數"], ["FIP₆*", "（13×被全壘打＋3×（保送＋觸身球）－2×三振）×2 ÷ 投球出局數＋2.07；六局尺度。2.07 為常用標準常數 3.10 換算，未依本聯盟校準。"]];
   return pageHead("METHODS", "指標與資料口徑", "本網站由 Excel 原始計數重新計算統計率，零分母顯示「—」。") +
     `<div class="method-grid">${items.map(([name, description]) => `<div class="metric-block"><strong>${esc(name)}</strong><span>${esc(description)}</span></div>`).join("")}</div>` +
-    section("資料涵蓋與限制", "閱讀分析時請一併留意", `<div class="panel"><p>打擊、投球、守備明細都是「一位選手、一場比賽、一列」。完整來源中的守備資料涵蓋 ${new Set(db.fielding.map((row) => row.game_id)).size} 場；沒有守備紀錄不代表沒有出賽。選手比較與排行榜只代表目前選取的賽季、時間區間與對手範圍。</p><p>比分依對戰組合中「虎霸」的位置判定左右得分；勝敗與比分不一致時，資料建置會失敗，公開網站保留上一個版本。</p><p class="muted">來源檔：${esc(db.source)}。原始 Excel 與網站程式碼公開保存在 GitHub 儲存庫。</p></div>`);
+    section("資料涵蓋與限制", "閱讀分析時請一併留意", `<div class="panel"><p>打擊、投球、守備明細都是「一位選手、一場比賽、一列」。完整資料的守備紀錄涵蓋 ${new Set(db.fielding.map((row) => row.game_id)).size} 場；沒有守備紀錄不代表沒有出賽。選手比較與排行榜只代表目前選取的賽季、時間區間與對手範圍。</p><p>目前被全壘打欄位未填，所以 FIP₆* 暫不顯示。補齊逐場被全壘打數後即可計算；常數 2.07 尚未以虎霸所屬聯盟平均 ERA 校準。</p><p>比分依對戰組合中「虎霸」的位置判定左右得分；勝敗與比分不一致時，資料建置會失敗，公開網站保留上一個版本。</p></div>`);
 }
 
 function updateFilters() {
@@ -291,4 +290,4 @@ document.addEventListener("click", (event) => {
   render();
 });
 window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0, behavior: "instant" }); });
-fetch("data.json").then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }).then((data) => { db = data; const dates = data.games.map((item) => item.date).sort(); state.startDate = dates[0] || ""; state.endDate = dates.at(-1) || ""; $("#source-note").textContent = `資料來源：${data.source}`; render(); }).catch((error) => { $("#app").innerHTML = `<div class="notice">無法讀取成績資料：${esc(error.message)}。請確認資料建置已完成。</div>`; });
+fetch("data.json").then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }).then((data) => { db = data; const dates = data.games.map((item) => item.date).sort(); state.startDate = dates[0] || ""; state.endDate = dates.at(-1) || ""; render(); }).catch((error) => { $("#app").innerHTML = `<div class="notice">無法讀取成績資料：${esc(error.message)}。請確認資料建置已完成。</div>`; });

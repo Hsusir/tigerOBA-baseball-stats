@@ -52,6 +52,41 @@ const bRows = (id = null) => records("batting", id);
 const pRows = (id = null) => records("pitching", id);
 const fRows = (id = null) => records("fielding", id);
 
+function battingTrend(playerId = null) {
+  const completed = selectedGames().filter((item) => item.status === "completed");
+  let rows = [];
+  return completed.map((item) => {
+    rows = rows.concat(db.batting.filter((row) => row.game_id === item.id && (!playerId || row.player_id === playerId)));
+    const s = batting(rows);
+    return { label: item.opponent, date: item.date.slice(5), avg: s.avg, obp: s.obp, slg: s.slg };
+  });
+}
+function trendChart(points, title = "累積打擊趨勢") {
+  if (!points.length) return '<div class="empty">目前沒有可繪製的比賽紀錄。</div>';
+  const width = 720, height = 270, left = 44, right = 20, top = 18, bottom = 55;
+  const values = points.flatMap((point) => [point.avg, point.obp, point.slg]).filter((value) => value != null);
+  if (!values.length) return '<div class="empty">目前沒有可計算的打擊比率。</div>';
+  const max = Math.max(0.6, Math.ceil(Math.max(...values) * 5) / 5);
+  const x = (index) => left + index * (width - left - right) / Math.max(1, points.length - 1);
+  const y = (value) => top + (max - value) * (height - top - bottom) / max;
+  const ticks = [0, .25, .5, .75, 1].filter((fraction) => fraction * max <= max);
+  const grid = ticks.map((fraction) => { const yy = y(fraction * max); return `<line x1="${left}" x2="${width - right}" y1="${yy}" y2="${yy}" class="chart-grid"/><text x="${left - 9}" y="${yy + 4}" text-anchor="end" class="chart-tick">${fmt(fraction * max, 2)}</text>`; }).join("");
+  const lines = [["avg", "AVG"], ["obp", "OBP"], ["slg", "SLG"]].map(([key, label]) => {
+    const available = points.map((point, index) => ({ value: point[key], index })).filter((point) => point.value != null);
+    if (!available.length) return "";
+    const coords = available.map((point) => `${x(point.index)},${y(point.value)}`).join(" ");
+    return `<polyline class="chart-line ${key}" points="${coords}"/>${available.map((point) => `<circle class="chart-dot ${key}" cx="${x(point.index)}" cy="${y(point.value)}" r="4"><title>${esc(points[point.index].date)} ${esc(points[point.index].label)} · ${label} ${fmt(point.value, 3)}</title></circle>`).join("")}`;
+  }).join("");
+  const labels = points.map((point, index) => `<text x="${x(index)}" y="${height - 28}" text-anchor="middle" class="chart-label">${esc(point.date)}</text><text x="${x(index)}" y="${height - 10}" text-anchor="middle" class="chart-label secondary">${esc(point.label.length > 5 ? point.label.slice(0, 5) + "…" : point.label)}</text>`).join("");
+  return `<div class="chart-shell"><div class="chart-legend"><span class="legend avg">AVG</span><span class="legend obp">OBP</span><span class="legend slg">SLG</span></div><svg class="trend-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}：按比賽累積計算 AVG、OBP、SLG">${grid}${lines}${labels}</svg><p class="chart-caption">逐場累積；每一點由當時範圍內的原始數量重新計算。</p></div>`;
+}
+function leaderSpot(label, metric, digits, minimumPa = 0) {
+  const ranked = db.players.map((item) => ({ item, s: batting(bRows(item.id)) })).filter(({ s }) => s.pa >= minimumPa && s[metric] != null).sort((a, b) => b.s[metric] - a.s[metric]);
+  if (!ranked.length) return `<div class="leader-spot"><span>${esc(label)}</span><strong>—</strong><small>目前沒有符合條件的選手</small></div>`;
+  const { item, s } = ranked[0];
+  return `<div class="leader-spot"><span>${esc(label)}</span><strong>${fmt(s[metric], digits)}</strong><small>#${esc(item.jersey)} ${playerLink(item)} · ${s.pa} PA</small></div>`;
+}
+
 function renderHome() {
   const games = selectedGames(), complete = games.filter((item) => item.status === "completed");
   const b = batting(bRows()), p = pitching(pRows()), f = fielding(fRows());
@@ -59,11 +94,12 @@ function renderHome() {
   const gameRows = [...games].reverse().map((item) => rowHtml([esc(item.date), gameLink(item), score(item), statusBadge(item), esc(item.venue)], [2]));
   const recent = table([["日期"], ["對手"], ["虎霸 : 對手", true], ["結果"], ["地點"]], gameRows);
   const coverage = new Set(fRows().map((row) => row.game_id)).size;
-  const top = db.players.map((item) => ({ item, s: batting(bRows(item.id)) })).filter(({ s }) => s.pa > 0).sort((a, b) => (b.s.ops ?? -1) - (a.s.ops ?? -1)).slice(0, 5);
-  const leaders = table([["選手"], ["PA", true], ["H", true], ["OPS", true]], top.map(({ item, s }) => rowHtml([playerLink(item), s.pa, s.hits, fmt(s.ops, 3)], [1, 2, 3])));
-  return `<div class="hero"><div class="hero-main"><div class="kicker">TIGER OB / SEASON ${esc(state.season === "all" ? "ALL" : state.season)}</div><h1>把每場比賽，<br>累積成球隊的故事。</h1><p>從完整紀錄追蹤虎霸的打擊、投球與守備。所有數值由目前公開的 Excel 重新整理計算。</p></div><div class="hero-side"><div>已完成比賽 · 勝敗</div><div class="big-record">${wins}<small>–</small>${losses}</div><small>${complete.length} 場已完成 · ${games.length - complete.length} 場未完成</small></div></div>` +
-    cards([["團隊 OPS", fmt(b.ops, 3), `AVG ${fmt(b.avg, 3)} / OBP ${fmt(b.obp, 3)}`], ["團隊 ERA₆", fmt(p.era6, 2), `${p.outs} 個投球出局數`], ["團隊守備率", fmt(f.fp, 3), `目前涵蓋 ${coverage} 場`], ["得失分差", complete.length ? fmt(sum(complete, "team_runs") - sum(complete, "opponent_runs")) : "—", `得 ${sum(complete, "team_runs")} / 失 ${sum(complete, "opponent_runs")}`]]) +
-    section("逐場賽事", "依球隊比分呈現", recent) + section("打擊領先者", "目前範圍 · 依 OPS 排列；樣本少時請併看打席數", leaders);
+  const winRate = rate(wins, complete.length);
+  return `<div class="dashboard-head"><div class="dashboard-intro"><div class="kicker">TIGER OB · PERFORMANCE DASHBOARD</div><h1>球隊表現，一眼掌握。</h1><p>目前範圍：${esc(state.season === "all" ? "所有賽季" : state.season + " 賽季")} · ${esc(state.opponent === "all" ? "全部對手" : state.opponent)}。從逐場紀錄追蹤攻守與戰績。</p></div><div class="record-block"><span>球隊戰績</span><strong>${wins}<em>–</em>${losses}</strong><small>勝率 ${fmt(winRate, 3)} · ${complete.length} 場已完成</small></div></div>` +
+    `<div class="overview-strip">${[["出賽", complete.length, "場"], ["選手", db.players.length, "人"], ["AVG", fmt(b.avg, 3), "團隊打擊率"], ["OBP", fmt(b.obp, 3), "團隊上壘率"], ["OPS", fmt(b.ops, 3), "團隊攻擊指數"], ["ERA₆", fmt(p.era6, 2), "6 局制防禦率"]].map(([label, value, sub]) => `<div class="overview-stat"><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`).join("")}</div>` +
+    `<div class="dashboard-grid"><section class="panel trend-panel"><div class="section-head"><div><div class="kicker">FORM</div><h2>團隊打擊趨勢</h2></div><p>按比賽累積</p></div>${trendChart(battingTrend())}</section><section class="panel leader-panel"><div class="section-head"><div><div class="kicker">LEADERS</div><h2>打擊領先者</h2></div><a class="text-link" href="#leaders">查看完整排行 →</a></div><div class="leader-spots">${leaderSpot("安打王", "hits", 0)}${leaderSpot("打點王", "rbi", 0)}${leaderSpot("上壘率", "obp", 3, 5)}${leaderSpot("長打率", "slg", 3, 5)}</div><p class="micro-note">比率榜至少 5 打席；小樣本成績請併看打席數。</p></section></div>` +
+    section("逐場賽事", "依虎霸比分呈現", recent) +
+    `<div class="coverage-note"><strong>資料涵蓋</strong><span>打擊 ${new Set(bRows().map((row) => row.game_id)).size} 場 · 投球 ${new Set(pRows().map((row) => row.game_id)).size} 場 · 守備 ${coverage} 場。守備資料尚未涵蓋全部比賽。</span><a href="#methods">查看統計口徑 →</a></div>`;
 }
 
 function renderGames() {
@@ -101,6 +137,18 @@ function detailRows(kind, id) {
   if (kind === "pitching") return table([["日期"], ["對手"], ["IP", true], ["ER", true], ["H", true], ["BB", true], ["K", true]], rows.map((r) => rowHtml([esc(game(r.game_id).date), gameLink(game(r.game_id)), `${Math.floor(r.outs / 3)}.${r.outs % 3}`, r.earned_runs, r.hits, r.bb, r.so], [2, 3, 4, 5, 6])));
   return table([["日期"], ["對手"], ["PO", true], ["A", true], ["E", true], ["機會", true], ["FP", true]], rows.map((r) => rowHtml([esc(game(r.game_id).date), gameLink(game(r.game_id)), r.po, r.assists, r.errors, r.chances, fmt(rate(r.po + r.assists, r.chances), 3)], [2, 3, 4, 5, 6])));
 }
+function playerPosition(id) {
+  const subject = batting(bRows(id));
+  const qualified = db.players.map((item) => batting(bRows(item.id))).filter((s) => s.pa >= 5);
+  if (subject.pa < 5 || qualified.length < 3) return '<div class="notice">至少 5 打席才顯示球隊內相對位置；目前樣本不足。</div>';
+  const metrics = [["打擊率", "avg"], ["上壘率", "obp"], ["長打率", "slg"], ["OPS", "ops"]];
+  return `<div class="position-list">${metrics.map(([label, key]) => {
+    const values = qualified.map((s) => s[key]).filter((value) => value != null);
+    if (!values.length || subject[key] == null) return "";
+    const percent = Math.round(100 * values.filter((value) => value <= subject[key]).length / values.length);
+    return `<div class="position-row"><div><span>${label}</span><strong>${fmt(subject[key], 3)}</strong></div><div class="position-track"><span style="width:${percent}%"></span></div><small>高於或持平 ${percent}%</small></div>`;
+  }).join("")}</div><p class="micro-note">僅比較目前範圍內至少 5 打席的選手；此百分位不是能力評分。</p>`;
+}
 function renderPlayer(id) {
   const item = player(id);
   if (!item) return `<div class="empty">找不到這位選手。<a href="#players">返回名單</a></div>`;
@@ -109,8 +157,9 @@ function renderPlayer(id) {
   const summary = tab === "batting" ? cards([["打席", b.pa, `${b.games} 場`], ["安打", b.hits, `${b.ab} 打數`], ["打擊率", fmt(b.avg, 3), `上壘率 ${fmt(b.obp, 3)}`], ["OPS", fmt(b.ops, 3), `ISO ${fmt(b.iso, 3)}`]]) :
     tab === "pitching" ? cards([["出賽", p.games, `${p.outs} 個出局數`], ["ERA₆", fmt(p.era6, 2), `${p.earned_runs} 自責分`], ["三振", p.so, `保送 ${p.bb}`], ["WHIP", fmt(p.whip, 2), `K/BB ${fmt(p.kbb, 2)}`]]) :
     cards([["守備出賽", f.games, "有紀錄場次"], ["刺殺 / 助殺", `${f.po} / ${f.assists}`, `${f.chances} 次守備機會`], ["失誤", f.errors, `傳球 ${f.throw_errors} / 飛球 ${f.fly_errors}`], ["守備率", fmt(f.fp, 3), "零守備機會不計算"]]);
-  return pageHead(`PLAYER / #${item.jersey}`, item.name, "選定範圍內的個人成績與逐場紀錄。") +
+  return `<div class="profile-head"><div class="profile-number">${esc(item.jersey)}</div><div><div class="kicker">PLAYER PROFILE · ${esc(state.season === "all" ? "全部賽季" : state.season)}</div><h1>${esc(item.name)}</h1><p>選定範圍內的個人成績與逐場紀錄</p></div><a class="profile-compare" href="#compare">前往選手比較 →</a></div>` +
     tabButtons("player-tab", tab, [["batting", "打擊"], ["pitching", "投球"], ["fielding", "守備"]]) + summary +
+    (tab === "batting" ? `<div class="dashboard-grid profile-analysis"><section class="panel"><div class="section-head"><div><div class="kicker">GAME BY GAME</div><h2>個人打擊趨勢</h2></div></div>${trendChart(battingTrend(id), item.name + "累積打擊趨勢")}</section><section class="panel"><div class="section-head"><div><div class="kicker">TEAM POSITION</div><h2>球隊內相對位置</h2></div></div>${playerPosition(id)}</section></div>` : "") +
     section("逐場紀錄", tab === "fielding" ? "守備資料目前僅涵蓋已登錄場次" : "以比賽日期排列", detailRows(tab, id));
 }
 
@@ -119,8 +168,17 @@ const compareConfig = {
   pitching: [["投球出局數", "outs", 0], ["自責分", "earned_runs", 0], ["三振", "so", 0], ["保送", "bb", 0], ["ERA₆", "era6", 2], ["WHIP", "whip", 2], ["K/BB", "kbb", 2]],
   fielding: [["出賽", "games", 0], ["守備機會", "chances", 0], ["刺殺", "po", 0], ["助殺", "assists", 0], ["失誤", "errors", 0], ["守備率", "fp", 3]],
 };
+function comparisonVisual(ids) {
+  if (ids.length < 2) return "";
+  const metrics = [["打擊率", "avg"], ["上壘率", "obp"], ["長打率", "slg"], ["OPS", "ops"]];
+  return `<section class="section"><div class="section-head"><h2>打擊輪廓</h2><p>各指標的長條以本組最高值為基準</p></div><div class="comparison-visual">${metrics.map(([label, field]) => {
+    const values = ids.map((id) => batting(bRows(id))[field]);
+    const max = Math.max(0, ...values.filter((value) => value != null));
+    return `<div class="comparison-metric"><h3>${label}</h3>${ids.map((id, index) => `<div class="comparison-player"><span>${esc(player(id).name)}</span><div class="comparison-track"><i class="series-${index}" style="width:${values[index] == null || max === 0 ? 0 : Math.round(values[index] / max * 100)}%"></i></div><strong>${fmt(values[index], 3)}</strong></div>`).join("")}</div>`;
+  }).join("")}</div></section>`;
+}
 function renderCompare() {
-  if (!state.compareIds.length) state.compareIds = db.players.map((item) => item.id).slice(0, 2);
+  if (!state.compareIds.length) state.compareIds = db.players.map((item) => ({ id: item.id, pa: batting(bRows(item.id)).pa })).sort((a, b) => b.pa - a.pa).slice(0, 2).map((item) => item.id);
   const ids = state.compareIds.filter(Boolean).filter((id, index, list) => list.indexOf(id) === index).slice(0, 4);
   const tab = state.compareTab;
   const calc = (id) => tab === "batting" ? batting(bRows(id)) : tab === "pitching" ? pitching(pRows(id)) : fielding(fRows(id));
@@ -130,7 +188,8 @@ function renderCompare() {
   const note = tab === "fielding" ? '<div class="notice">目前守備資料僅涵蓋 1 場；守備率請併看守備機會數。</div>' : tab === "pitching" ? '<div class="notice">ERA₆、WHIP 等比率請併看投球出局數；零分母顯示「—」。</div>' : '<div class="notice">打擊比率請併看打席與打數；少量打席不代表穩定能力。</div>';
   return pageHead("COMPARE", "選手比較", "以同一資料範圍比較 2–4 位選手；原始數量與比率並列呈現。") +
     `<div class="panel"><h3>選擇選手</h3><div class="compare-picks">${[0, 1, 2, 3].map(select).join("")}</div></div>` +
-    tabButtons("compare-tab", tab, [["batting", "打擊"], ["pitching", "投球"], ["fielding", "守備"]]) + note + section("指標對照", "同賽季、同對手範圍", table(head, rows));
+    tabButtons("compare-tab", tab, [["batting", "打擊"], ["pitching", "投球"], ["fielding", "守備"]]) + note +
+    (tab === "batting" ? comparisonVisual(ids) : "") + section("指標對照", "同賽季、同對手範圍", table(head, rows));
 }
 
 const leaderOptions = { batting: [["OPS", "ops", 3], ["AVG", "avg", 3], ["OBP", "obp", 3], ["安打", "hits", 0], ["打點", "rbi", 0], ["全壘打", "hr", 0], ["盜壘", "sb", 0]], pitching: [["ERA₆", "era6", 2], ["三振", "so", 0], ["WHIP", "whip", 2], ["投球出局數", "outs", 0]], fielding: [["守備率", "fp", 3], ["刺殺", "po", 0], ["助殺", "assists", 0], ["失誤", "errors", 0]] };
@@ -146,6 +205,28 @@ function renderLeaders() {
     `<div class="toolbar"><label>排名指標 <select id="leader-metric" class="control">${opts.map(([name, key]) => `<option value="${key}" ${key === metric ? "selected" : ""}>${name}</option>`).join("")}</select></label>${tab === "batting" ? `<label>最低打席 <select id="min-pa" class="control">${[0, 5, 10, 20].map((n) => `<option value="${n}" ${n === state.minPa ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}</div>` +
     (tab === "fielding" ? '<div class="notice">守備僅有 1 場紀錄，排名僅呈現現有登錄結果。</div>' : "") +
     section(`${label} 排名`, `${people.length} 位符合目前範圍`, table([["排名", true], ["選手"], [label, true], [tab === "batting" ? "PA" : tab === "pitching" ? "出局數" : "守備機會", true]], people.map(({ item, s }, index) => rowHtml([index + 1, playerLink(item), fmt(s[metric], digits), tab === "batting" ? s.pa : tab === "pitching" ? s.outs : s.chances], [0, 2, 3]))));
+}
+
+function renderSeason() {
+  const games = selectedGames(), complete = games.filter((item) => item.status === "completed");
+  const wins = complete.filter((item) => item.result === "W").length;
+  const scored = sum(complete, "team_runs"), allowed = sum(complete, "opponent_runs");
+  const rows = games.map((item) => rowHtml([esc(item.date), esc(item.matchup), score(item), statusBadge(item), `<a href="#game/${encodeURIComponent(item.id)}">比賽紀錄 →</a>`], [2]));
+  return pageHead("SEASON ANALYSIS", "賽季分析", "逐場觀察球隊成績；所有趨勢依目前賽季與對手篩選即時更新。") +
+    cards([["已完成比賽", complete.length, `${wins} 勝 ${complete.length - wins} 非勝場`], ["勝率", fmt(rate(wins, complete.length), 3), "已完成比賽"], ["團隊得分", scored, `失分 ${allowed}`], ["得失分差", scored - allowed, "虎霸得分－對手得分"]]) +
+    section("團隊打擊率累積趨勢", "AVG、OBP、SLG", `<div class="panel">${trendChart(battingTrend())}</div>`) +
+    section("賽事時間軸", `${games.length} 場已登錄`, table([["日期"], ["對戰組合"], ["虎霸 : 對手", true], ["結果"], ["明細"]], rows)) +
+    `<div class="notice season-note">目前來源僅有 2026 賽季；跨年度趨勢會在新增其他賽季資料後呈現。</div>`;
+}
+function renderData() {
+  const battingGames = new Set(db.batting.map((row) => row.game_id)).size;
+  const pitchingGames = new Set(db.pitching.map((row) => row.game_id)).size;
+  const fieldingGames = new Set(db.fielding.map((row) => row.game_id)).size;
+  return pageHead("DATA MANAGEMENT", "資料來源與更新", "目前採用 GitHub 上的完整 Excel 作為公開資料來源；每次推送後自動檢查並發布。") +
+    cards([["選手", db.players.length, "名單"], ["比賽", db.games.length, "已登錄"], ["打擊紀錄", db.batting.length, `${battingGames} 場`], ["守備紀錄", db.fielding.length, `${fieldingGames} 場`]]) +
+    `<div class="data-flow"><div><span>01</span><strong>更新 Excel</strong><p>在 GitHub 儲存庫更新完整的攻守紀錄表。</p></div><div><span>02</span><strong>自動驗證</strong><p>檢查工作表、欄位、重複紀錄與比分勝敗。</p></div><div><span>03</span><strong>公開發布</strong><p>通過檢查後重新計算指標並更新網站。</p></div></div>` +
+    `<div class="panel data-actions"><div><h2>目前公開來源</h2><p><strong>${esc(db.source)}</strong></p><p class="muted">打擊涵蓋 ${battingGames} 場、投球 ${pitchingGames} 場、守備 ${fieldingGames} 場。來源與歷史版本都可在 GitHub 查看。</p></div><div class="action-links"><a class="primary-link" href="https://github.com/Hsusir/tigerOBA-baseball-stats/tree/main/data" target="_blank" rel="noopener noreferrer">查看 Excel 來源 ↗</a><a class="secondary-link" href="https://github.com/Hsusir/tigerOBA-baseball-stats/actions" target="_blank" rel="noopener noreferrer">查看更新紀錄 ↗</a></div></div>` +
+    `<div class="notice season-note">公開網站不提供直接上傳或管理員登入。資料更新以 GitHub 儲存庫為準；驗證失敗時網站保留上一次成功發布的資料。</div>`;
 }
 
 function renderMethods() {
@@ -169,7 +250,7 @@ function render() {
   const route = decodeURIComponent(location.hash.slice(1) || "home");
   const [pageName, ...idParts] = route.split("/");
   const id = idParts.join("/");
-  const views = { home: renderHome, games: renderGames, players: renderPlayers, compare: renderCompare, leaders: renderLeaders, methods: renderMethods };
+  const views = { home: renderHome, games: renderGames, players: renderPlayers, compare: renderCompare, leaders: renderLeaders, season: renderSeason, data: renderData, methods: renderMethods };
   $("#app").innerHTML = pageName === "player" ? renderPlayer(id) : pageName === "game" ? renderGame(id) : (views[pageName] || renderHome)();
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === (pageName === "player" ? "players" : pageName === "game" ? "games" : pageName)));
 }

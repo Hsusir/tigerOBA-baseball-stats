@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#122523">
+  <meta name="theme-color" content="#151e1b">
   <meta name="description" content="虎霸棒球隊的球隊、比賽與選手攻守數據。">
   <title>虎霸｜棒球數據</title>
   <link rel="stylesheet" href="styles.css">
@@ -11,18 +11,20 @@
 <body>
   <header class="masthead">
     <div class="masthead-inner">
-      <a class="brand" href="#home" aria-label="虎霸棒球數據首頁"><span class="brand-mark">虎</span><span><strong>虎霸</strong><small>BASEBALL DATA</small></span></a>
+      <a class="brand" href="#home" aria-label="虎霸棒球數據首頁"><span class="brand-mark">虎</span><span><strong>虎霸</strong><small>BASEBALL ANALYTICS</small></span></a>
       <nav class="main-nav" aria-label="主要導覽">
         <a href="#home" data-nav="home">球隊總覽</a>
         <a href="#games" data-nav="games">比賽</a>
         <a href="#players" data-nav="players">選手</a>
         <a href="#compare" data-nav="compare">選手比較</a>
         <a href="#leaders" data-nav="leaders">排行榜</a>
+        <a href="#season" data-nav="season">賽季分析</a>
+        <a href="#data" data-nav="data">資料更新</a>
         <a href="#methods" data-nav="methods">指標說明</a>
       </nav>
     </div>
   </header>
-  <div class="scope-bar"><div class="scope-inner"><span class="eyebrow">資料範圍</span><label>賽季 <select id="season-filter"></select></label><label>對手 <select id="opponent-filter"></select></label><span id="scope-note" class="scope-note"></span></div></div>
+  <div class="scope-bar"><div class="scope-inner"><span class="eyebrow">分析範圍</span><label>賽季 <select id="season-filter"></select></label><label>對手 <select id="opponent-filter"></select></label><span id="scope-note" class="scope-note"></span></div></div>
   <main id="app" class="container" aria-live="polite"><div class="loading">正在讀取球隊數據…</div></main>
   <footer class="footer"><div class="container"><span>虎霸棒球數據</span><span id="source-note"></span><a href="#methods">統計口徑</a></div></footer>
   <script src="app.js" defer></script>

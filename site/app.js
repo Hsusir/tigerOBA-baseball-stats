@@ -255,7 +255,13 @@ function render() {
   const id = idParts.join("/");
   const views = { home: renderHome, games: renderHome, players: renderPlayers, compare: renderCompare, leaders: renderLeaders, season: renderHome, data: renderDataMethods, methods: renderDataMethods, "data-methods": renderDataMethods };
   $("#app").innerHTML = pageName === "player" ? renderPlayer(id) : pageName === "game" ? renderGame(id) : (views[pageName] || renderHome)();
-  document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === (pageName === "player" ? "players" : ["game", "games", "season"].includes(pageName) ? "home" : ["data", "methods"].includes(pageName) ? "data-methods" : pageName)));
+  const activeNav = pageName === "player" ? "players" : ["game", "games", "season"].includes(pageName) ? "home" : ["data", "methods"].includes(pageName) ? "data-methods" : pageName;
+  document.querySelectorAll("[data-nav]").forEach((link) => {
+    const active = link.dataset.nav === activeNav;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
 }
 document.addEventListener("change", (event) => {
   const el = event.target;

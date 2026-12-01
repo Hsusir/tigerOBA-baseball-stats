@@ -1,0 +1,49 @@
+name: 檢查成績並發布網站
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/**
+      - scripts/**
+      - site/**
+      - .github/workflows/publish.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: 安裝 Excel 讀取套件
+        run: python -m pip install -r requirements.txt
+      - name: 檢查工作簿並產生網站資料
+        run: python scripts/build_data.py
+      - name: 上傳網站成品
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -86,8 +86,9 @@ function trendChart(points, title = "累積打擊趨勢") {
 function leaderSpot(label, metric, digits, minimumPa = 0) {
   const ranked = db.players.map((item) => ({ item, s: batting(bRows(item.id)) })).filter(({ s }) => s.pa > 0 && s.pa >= minimumPa && s[metric] != null).sort((a, b) => b.s[metric] - a.s[metric]);
   if (!ranked.length) return `<div class="leader-spot"><span>${esc(label)}</span><strong>—</strong><small>目前沒有符合條件的選手</small></div>`;
-  const { item, s } = ranked[0];
-  return `<div class="leader-spot"><span>${esc(label)}</span><strong>${fmt(s[metric], digits)}</strong><small>#${esc(item.jersey)} ${playerLink(item)} · ${s.pa} PA</small></div>`;
+  const best = ranked[0].s[metric];
+  const leaders = ranked.filter(({ s }) => s[metric] === best);
+  return `<div class="leader-spot"><span>${esc(label)}</span><strong>${fmt(best, digits)}</strong>${leaders.length > 1 ? `<span class="leader-tie">並列 ${leaders.length} 人</span>` : ""}<div class="leader-players">${leaders.map(({ item, s }) => `<small>#${esc(item.jersey)} ${playerLink(item)} · ${s.pa} PA</small>`).join("")}</div></div>`;
 }
 
 function renderHome() {

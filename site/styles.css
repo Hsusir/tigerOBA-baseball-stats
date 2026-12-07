@@ -22,6 +22,7 @@ body{background:var(--paper);color:var(--ink)}.container,.masthead-inner,.scope-
 @media(max-width:650px){.update-date{align-items:flex-start;flex-direction:column;gap:4px}.update-date strong{font-size:25px}}
 
 /* V2.4: make the primary navigation read and behave like a set of controls. */
+.leader-players{display:grid;gap:5px;overflow-wrap:anywhere}.leader-spot>span.leader-tie{color:#9b4129;margin:0 0 7px;font-weight:750}
 .main-nav{gap:8px;align-items:center}
 .main-nav a{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 13px;border:1px solid #b6cec2;border-bottom:1px solid #b6cec2;border-radius:8px;background:#1b3a35;color:#f4f8f4;font-size:13px;font-weight:750;letter-spacing:.01em;box-shadow:inset 0 1px #ffffff12,0 2px 0 #071c19;text-decoration:none;transition:background-color .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease}
 .main-nav a::after{content:"›";color:#e7a17d;font-size:19px;font-weight:600;line-height:1}

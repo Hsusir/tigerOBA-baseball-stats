@@ -5,7 +5,7 @@
 // Example: Open index.html through a local web server or GitHub Pages.
 
 let db;
-const state = { season: "all", event: "all", opponent: "all", startDate: "", endDate: "", playerTab: "batting", compareTab: "batting", leaderTab: "batting", leaderSort: { batting: { field: "ops", direction: "desc" }, pitching: { field: "era6", direction: "asc" }, fielding: { field: "fp", direction: "desc" } }, minPa: 0, search: "", compareIds: [] };
+const state = { season: "all", event: "all", opponent: "all", startDate: "", endDate: "", playerTab: "batting", compareTab: "batting", leaderTab: "batting", leaderSort: { batting: { field: "ops", direction: "desc" }, pitching: { field: "era6", direction: "asc" }, fielding: { field: "fp", direction: "desc" } }, search: "", compareIds: [] };
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const fmt = (value, digits = 0) => value == null || !Number.isFinite(value) ? "—" : digits === 3 ? value.toFixed(digits).replace(/^0\./, ".") : digits ? value.toFixed(digits) : String(value);
@@ -204,9 +204,8 @@ const leaderValue = (stats, field) => field === "ip" ? stats.outs : stats[field]
 const leaderFormat = (stats, field, digits) => field === "ip" ? `${Math.floor(stats.outs / 3)}.${stats.outs % 3}` : fmt(stats[field], digits);
 function renderLeaders() {
   const tab = state.leaderTab, columns = leaderColumns[tab], sort = state.leaderSort[tab];
-  const minimumIp = qualificationGames();
   const calc = (id) => tab === "batting" ? batting(bRows(id)) : tab === "pitching" ? pitching(pRows(id)) : fielding(fRows(id));
-  const people = db.players.map((item) => ({ item, s: calc(item.id) })).filter(({ s }) => tab === "batting" ? s.pa >= state.minPa && s.pa > 0 : tab === "pitching" ? s.games > 0 && s.outs >= minimumIp * 3 : s.games > 0);
+  const people = db.players.map((item) => ({ item, s: calc(item.id) }));
   people.sort((a, b) => {
     const av = leaderValue(a.s, sort.field), bv = leaderValue(b.s, sort.field);
     if (av == null && bv == null) return a.item.name.localeCompare(b.item.name, "zh-Hant");
@@ -217,19 +216,18 @@ function renderLeaders() {
   const headers = `<th class="num">排名</th><th>選手</th>${columns.map(([label, field]) => `<th class="num" aria-sort="${sort.field === field ? sort.direction === "asc" ? "ascending" : "descending" : "none"}"><button type="button" class="sort-button ${sort.field === field ? "selected" : ""}" data-leader-sort="${field}" aria-label="依 ${label} 排序">${label}<span aria-hidden="true">${sort.field === field ? sort.direction === "asc" ? " ↑" : " ↓" : " ↕"}</span></button></th>`).join("")}`;
   const rows = people.map(({ item, s }, index) => `<tr><td class="num">${index + 1}</td><td>${playerLink(item)}</td>${columns.map(([, field, digits]) => `<td class="num">${leaderFormat(s, field, digits)}</td>`).join("")}</tr>`).join("");
   const leaderTable = `<div class="table-wrap leaderboard-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${columns.length + 2}" class="muted">此時間區間沒有符合條件的紀錄</td></tr>`}</tbody></table></div>`;
-  return pageHead("LEADERS", "成績排行榜", "所有比率由篩選範圍的原始紀錄加總計算。") +
+  return pageHead("LEADERS", "成績排行榜", "列出全部球員；成績依目前篩選範圍的原始紀錄加總計算。") +
     tabButtons("leader-tab", tab, [["batting", "打擊"], ["pitching", "投球"], ["fielding", "守備"]]) +
-    `<div class="toolbar"><span class="muted">點選欄名即可排序；再點一次可切換升冪／降冪。</span>${tab === "batting" ? `<label>最低打席 <select id="min-pa" class="control">${[0, 5, 10, 20].map((n) => `<option value="${n}" ${n === state.minPa ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}</div>` +
+    '<div class="toolbar"><span class="muted">點選欄名即可排序；再點一次可切換升冪／降冪。未登錄的數量顯示 0，無分母的比率顯示「—」。</span></div>' +
     (tab === "fielding" ? `<div class="notice">目前範圍的守備資料涵蓋 ${new Set(fRows().map((row) => row.game_id)).size} 場；排名僅呈現現有登錄結果。</div>` : "") +
-    (tab === "pitching" ? `<div class="notice">入榜門檻：至少 ${minimumIp} IP（${minimumIp * 3} 個投球出局數），對應本範圍球隊已完成 ${minimumIp} 場。${people.length ? "" : "目前沒有投手達到此門檻。"}</div>` : "") +
-    section(`${tab === "batting" ? "打擊" : tab === "pitching" ? "投球" : "守備"}成績`, `${people.length} 位符合目前範圍`, leaderTable) +
+    section(`${tab === "batting" ? "打擊" : tab === "pitching" ? "投球" : "守備"}成績`, `全部 ${people.length} 位球員`, leaderTable) +
     (tab === "pitching" ? '<p class="micro-note">IP 的小數位代表出局數：.1 是 1 局加 1 個出局數、.2 是 1 局加 2 個出局數。被全壘打欄未填時，FIP₆* 顯示「—」。</p>' : "");
 }
 function renderDataMethods() {
   const items = [["AVG · 打擊率", "安打 ÷ 打數"], ["OBP · 上壘率", "（安打＋四壞＋觸身球）÷（打數＋四壞＋觸身球＋高飛犧牲打）"], ["SLG · 長打率", "壘打數 ÷ 打數；壘打數＝一安＋2×二安＋3×三安＋4×全壘打"], ["OPS", "上壘率＋長打率"], ["ISO · 純長打率", "長打率－打擊率"], ["BB% · 保送率", "四壞 ÷ 打席"], ["K% · 三振率", "三振 ÷ 打席"], ["ERA₆ · 六局制防禦率", "自責分 × 18 ÷ 投球出局數"], ["K/6", "三振 × 18 ÷ 投球出局數"], ["BB/6", "保送 × 18 ÷ 投球出局數"], ["K/BB", "三振 ÷ 保送"], ["WHIP", "（被安打＋保送）× 3 ÷ 投球出局數"], ["FIP₆*", "（13×被全壘打＋3×（保送＋觸身球）－2×三振）×2 ÷ 投球出局數＋2.07；六局尺度。2.07 為常用標準常數 3.10 換算，未依本聯盟校準。"]];
   return pageHead("DATA & METRICS", "資料指標說明", "查看網站更新日期、資料處理流程、統計公式與資料涵蓋限制。") +
     section("最近更新", "成功驗證並發布的日期", `<div class="panel update-date"><span class="kicker">LAST UPDATED</span><strong>${esc(db.last_updated || "—")}</strong><small>網站與數據最近一次成功更新</small></div><div class="data-flow"><div><span>01</span><strong>更新資料</strong><p>更新完整的攻守紀錄表。</p></div><div><span>02</span><strong>自動驗證</strong><p>檢查欄位、重複紀錄與比分勝敗。</p></div><div><span>03</span><strong>公開發布</strong><p>通過檢查後重算指標並更新網站。</p></div></div><p class="micro-note">網站程式或成績資料更新，並成功通過驗證與發布後，日期會自動更新。</p>`) +
-    section("排行資格", "依目前選取範圍的已完成球隊場次調整。", '<div class="panel"><p>首頁所有「打擊領先者」需至少每隊賽一個打席：PA ≥ 球隊場次。投球排行榜需至少每隊賽一局：IP ≥ 球隊場次，以投球出局數 ≥ 球隊場次 × 3 判斷。例如 7 場時，打擊需至少 7 PA，投球需至少 7.0 IP（21 個出局數）；6.2 IP 尚未達標。</p><p>符合門檻且同一指標並列第一的打者會全部列出。切換賽季、賽事、時間區間或對手時，場次、門檻與成績同步調整；尚未完成的賽事不計入門檻。</p></div>') +
+    section("排行榜與領先者", "成績排行榜呈現全部球員；首頁領先者另有資格門檻。", '<div class="panel"><p>成績排行榜的打擊、投球、守備分類均列出全部球員，不設最低 PA 或 IP 門檻。點選數據欄名即可排序，再點一次可切換升冪／降冪。範圍內未登錄的數量顯示 0；分母為零或資料不足的比率顯示「—」，排序時置於最後。</p><p>首頁所有「打擊領先者」需 PA ≥ 目前篩選範圍內球隊已完成場次，例如 7 場時需至少 7 PA；達標且並列第一者全部列出。切換賽季、賽事、時間區間或對手時，門檻與成績同步調整。</p></div>') +
     section("統計指標", "所有比率依目前選取的逐場原始數據加總後重算；零分母顯示「—」。", `<div class="method-grid">${items.map(([name, description]) => `<div class="metric-block"><strong>${esc(name)}</strong><span>${esc(description)}</span></div>`).join("")}</div>`) +
     section("資料涵蓋與限制", "閱讀分析時請一併留意", `<div class="panel"><p>打擊、投球、守備明細都是「一位選手、一場比賽、一列」。完整資料的守備紀錄涵蓋 ${new Set(db.fielding.map((row) => row.game_id)).size} 場；沒有守備紀錄不代表沒有出賽。選手比較與排行榜只代表目前選取的賽季、時間區間與對手範圍。</p><p>目前被全壘打欄位未填，所以 FIP₆* 暫不顯示。補齊逐場被全壘打數後即可計算；常數 2.07 尚未以虎霸所屬聯盟平均 ERA 校準。</p><p>比分依對戰組合中「虎霸」的位置判定左右得分；勝敗與比分不一致時，資料建置會失敗，公開網站保留上一個版本。</p></div>`);
 }
@@ -275,7 +273,6 @@ document.addEventListener("change", (event) => {
   else if (el.id === "opponent-filter") state.opponent = el.value;
   else if (el.id === "start-date") { state.startDate = el.value || el.min; if (state.endDate && state.startDate > state.endDate) state.endDate = state.startDate; }
   else if (el.id === "end-date") { state.endDate = el.value || el.max; if (state.startDate && state.endDate < state.startDate) state.startDate = state.endDate; }
-  else if (el.id === "min-pa") state.minPa = Number(el.value);
   else if (el.classList.contains("compare-select")) state.compareIds[Number(el.dataset.slot)] = el.value;
   else return;
   render();

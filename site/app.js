@@ -299,4 +299,4 @@ document.addEventListener("click", (event) => {
   render();
 });
 window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0, behavior: "instant" }); });
-fetch("data.json").then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }).then((data) => { db = data; const dates = data.games.map((item) => item.date).sort(); state.startDate = dates[0] || ""; state.endDate = dates.at(-1) || ""; render(); }).catch((error) => { $("#app").innerHTML = `<div class="notice">無法讀取成績資料：${esc(error.message)}。請確認資料建置已完成。</div>`; });
+fetch("data.json?v=2.4.4").then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }).then((data) => { db = data; const dates = data.games.map((item) => item.date).sort(); state.startDate = dates[0] || ""; state.endDate = dates.at(-1) || ""; render(); }).catch((error) => { $("#app").innerHTML = `<div class="notice">無法讀取成績資料：${esc(error.message)}。請確認資料建置已完成。</div>`; });

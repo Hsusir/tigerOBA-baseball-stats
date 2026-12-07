@@ -141,6 +141,11 @@ def build():
         number_text, name = key.split("|", 1)
         roster[key] = {"id": key, "jersey": number_text, "name": name}
 
+    players = list(roster.values())
+    duplicate_names = [name for name, count in Counter(person["name"] for person in players).items() if count > 1]
+    if duplicate_names:
+        fail(f"名單總表: same name under multiple jerseys: {', '.join(duplicate_names)}; verify the jersey numbers or add a stable player ID")
+
     games = {}
     for row in range(2, wb["總戰績表"].max_row + 1):
         ws = wb["總戰績表"]
@@ -207,12 +212,12 @@ def build():
 
     result = {"team": "虎霸", "source": SOURCE.name,
               "last_updated": datetime.now(timezone(timedelta(hours=8))).date().isoformat(),
-              "players": list(roster.values()),
+              "players": players,
               "games": list(games.values()), **collections}
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     counts = {kind: len(collections[kind]) for kind in collections}
-    print(json.dumps({"players": len(roster), "games": len(games), **counts}, ensure_ascii=False))
+    print(json.dumps({"players": len(players), "games": len(games), **counts}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

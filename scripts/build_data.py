@@ -1,5 +1,5 @@
 """Purpose: Validate the Tiger OB workbook and produce public website data.
-Input: data/虎霸攻守紀錄表_V4_修正版.xlsx.
+Input: data/虎霸攻守紀錄表_V5_修正版.xlsx.
 Output: site/data.json; exits nonzero if a required record is inconsistent.
 Dependencies: openpyxl.
 Example: python scripts/build_data.py
@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data" / "虎霸攻守紀錄表_V4_修正版.xlsx"
+SOURCE = ROOT / "data" / "虎霸攻守紀錄表_V5_修正版.xlsx"
 OUTPUT = ROOT / "site" / "data.json"
 SHEETS = {"總戰績表", "名單總表", "All_Batting", "All_Pitching", "All_Fielding"}
 
@@ -88,9 +88,9 @@ def innings_to_outs(value, label):
         fail(f"{label}: invalid pitching innings {value!r}")
     whole = int(value)
     fraction = round(value - whole, 2)
-    if fraction not in (0, 0.33, 0.67):
-        fail(f"{label}: innings fraction must be .00, .33 or .67")
-    return whole * 3 + {0: 0, 0.33: 1, 0.67: 2}[fraction]
+    if fraction not in (0, 0.1, 0.2, 0.33, 0.67):
+        fail(f"{label}: innings fraction must be .00, .1, .2, .33 or .67")
+    return whole * 3 + {0: 0, 0.1: 1, 0.2: 2, 0.33: 1, 0.67: 2}[fraction]
 
 
 def check_headers(sheet, expected):
@@ -120,7 +120,9 @@ def make_record(sheet, row, players, games):
 def build():
     if not SOURCE.exists():
         fail(f"Missing source file: {SOURCE}")
-    wb = load_workbook(SOURCE, data_only=False, read_only=False)
+    # V5 uses formulas for the roster and derived counts. Read Excel's saved
+    # calculation results rather than treating the formula text as player data.
+    wb = load_workbook(SOURCE, data_only=True, read_only=False)
     if not SHEETS.issubset(set(wb.sheetnames)):
         fail(f"Missing required sheets: {sorted(SHEETS - set(wb.sheetnames))}")
     check_headers(wb["總戰績表"], {"A": "賽事名稱", "B": "對戰日期", "C": "對戰組合", "D": "比數", "E": "勝敗"})
@@ -131,7 +133,7 @@ def build():
     roster = {}
     for row in range(2, wb["名單總表"].max_row + 1):
         ws = wb["名單總表"]
-        if ws.cell(row, 1).value is None and ws.cell(row, 2).value is None:
+        if ws.cell(row, 1).value in (None, "") and ws.cell(row, 2).value in (None, ""):
             continue
         key = player_key(ws.cell(row, 1).value, ws.cell(row, 2).value, f"名單總表!{row}")
         if key in roster:
@@ -182,7 +184,7 @@ def build():
     for kind, (sheet_name, mapping) in specs.items():
         ws = wb[sheet_name]
         for row in range(3, ws.max_row + 1):
-            if ws.cell(row, 1).value is None and ws.cell(row, 2).value is None:
+            if ws.cell(row, 1).value in (None, "") and ws.cell(row, 2).value in (None, ""):
                 continue
             record = make_record(ws, row, roster, games)
             pair = (record["player_id"], record["game_id"])
